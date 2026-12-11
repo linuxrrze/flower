@@ -19,6 +19,7 @@ extern "C" {
 // Application Events
 #define APP_REPORT_EVT                  0x0001
 #define APP_READ_SENSORS_EVT            0x0002
+#define APP_SAVE_CONFIG_EVT             0x0004
 
 
 
@@ -28,7 +29,15 @@ extern "C" {
 
 
 
-#define APP_REPORT_DELAY ((uint32) 1800000) //30 minutes
+/*
+ * Reporting (sensor reading) interval in minutes, writable at runtime through
+ * attribute ATTRID_APP_REPORT_INTERVAL of the soil moisture cluster and kept in NV.
+ */
+#define APP_REPORT_INTERVAL_DEFAULT     30
+#define APP_REPORT_INTERVAL_MIN         1
+#define APP_REPORT_INTERVAL_MAX         1440 // 24 hours
+#define APP_SAVE_CONFIG_DELAY           2000 // ms, write NV outside the ZCL callback
+#define NV_APP_REPORT_INTERVAL          0x0401 // first NV item id of the application range
 
 // Delay between sensor reading phases, must stay below MIN_SLEEP_TIME (14ms) of hal_sleep.c
 #define APP_SENSORS_PHASE_DELAY 10
@@ -58,6 +67,8 @@ extern "C" {
 
 #define ATTRID_MS_RELATIVE_HUMIDITY_MEASURED_VALUE_RAW_ADC              0x0200
 #define ATTRID_MS_RELATIVE_HUMIDITY_MEASURED_VALUE_BATTERY_RAW_ADC      0x0201
+// Custom attribute (no manufacturer code, like 0x0200/0x0201), same id as in the Bacchus777 fork
+#define ATTRID_APP_REPORT_INTERVAL                                      0x0203
 
 
 

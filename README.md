@@ -130,3 +130,9 @@ The firmware behaves as a Zigbee 3.0 end device: it requests a unique trust cent
 | `APP_LEGACY_CUSTOM_ATTRIBUTES` | `FALSE` | Also expose the raw ADC attributes 0x0200/0x0201 (not used by Zigbee2MQTT). |
 
 Already paired sensors keep working after the update; re-pair them to switch to the Zigbee 3.0 link key.
+
+## Reporting interval
+
+The sensor measures and reports every 30 minutes by default. The interval can be changed at runtime (1 to 1440 minutes) through the custom attribute `0x0203` (uint16, minutes) of the soil moisture cluster `0x0408`; the value is kept across reboots and reset to 30 by the Basic cluster "reset to factory defaults" command.
+
+Zigbee2MQTT's built-in definition does not know this setting. To get it as `report_interval` (in the device's settings/exposes), copy `converters/DIYRuZ_Flower.mjs` to `external_converters/` in your Zigbee2MQTT data folder and restart Zigbee2MQTT. The sensor sleeps most of the time: press its button right before changing the setting, so it is awake to receive the write.

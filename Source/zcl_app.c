@@ -88,6 +88,7 @@ byte zclApp_TaskID;
  */
 
 static uint8 currentSensorsReadingPhase = 0;
+static uint16 zclApp_ReportIntervalMinutes = APP_REPORT_INTERVAL_DEFAULT;
 
 afAddrType_t inderect_DstAddr = {.addrMode = (afAddrMode_t)AddrNotPresent, .endPoint = 0, .addr.shortAddr = 0};
 // Upper bound for the BME280 measurement wait (forced mode, current oversampling needs ~46ms)
@@ -118,6 +119,11 @@ static void zclApp_ReadLumosity(void);
 static void zclApp_ReadSoilHumidity(void);
 static void zclApp_InitPWM(void);
 static void zclApp_ProcessIdentifyTimeChange(uint8 endpoint);
+static ZStatus_t zclApp_ReadWriteAttrCB(uint16 clusterId, uint16 attrId, uint8 oper, uint8 *pValue, uint16 *pLen);
+static void zclApp_BasicResetCB(void);
+static void zclApp_RestoreConfig(void);
+static void zclApp_SaveConfig(void);
+static void zclApp_StartReportTimer(void);
 #if !APP_ILLUMINANCE_RAW_ADC
 static uint16 zclApp_IlluminanceToZcl(uint16 rawAdc, uint16 supplyMillivolts);
 #endif
@@ -126,7 +132,7 @@ static uint16 zclApp_IlluminanceToZcl(uint16 rawAdc, uint16 supplyMillivolts);
  * ZCL General Profile Callback table
  */
 static zclGeneral_AppCallbacks_t zclApp_CmdCallbacks = {
-    NULL, // Basic Cluster Reset command
+    zclApp_BasicResetCB, // Basic Cluster Reset command
     NULL, // Identify Trigger Effect command
     NULL, // On/Off cluster commands
     NULL, // On/Off cluster enhanced command Off with Effect
@@ -159,6 +165,8 @@ void zclApp_Init(byte task_id) {
     bdb_RegisterSimpleDescriptor(&zclApp_SecondEP);
 
     zcl_registerForMsg(zclApp_TaskID);
+    // attributes without data pointer (the reporting interval) are read and written through this callback
+    zcl_registerReadWriteCB(zclApp_FirstEP.EndPoint, zclApp_ReadWriteAttrCB, NULL);
     // the stack counts IdentifyTime down and calls back on every change
     bdb_RegisterIdentifyTimeChangeCB(zclApp_ProcessIdentifyTimeChange);
 
@@ -166,7 +174,8 @@ void zclApp_Init(byte task_id) {
     RegisterForKeys(zclApp_TaskID);
     LREP("Started build %s \r\n", zclApp_DateCodeNT);
 
-    osal_start_reload_timer(zclApp_TaskID, APP_REPORT_EVT, APP_REPORT_DELAY);
+    zclApp_RestoreConfig();
+    zclApp_StartReportTimer();
 }
 
 uint16 zclApp_event_loop(uint8 task_id, uint16 events) {
@@ -201,6 +210,12 @@ uint16 zclApp_event_loop(uint8 task_id, uint16 events) {
         return (events ^ APP_REPORT_EVT);
     }
 
+    if (events & APP_SAVE_CONFIG_EVT) {
+        LREPMaster("APP_SAVE_CONFIG_EVT\r\n");
+        zclApp_SaveConfig();
+        return (events ^ APP_SAVE_CONFIG_EVT);
+    }
+
     if (events & APP_READ_SENSORS_EVT) {
         LREPMaster("APP_READ_SENSORS_EVT\r\n");
         zclApp_ReadSensors();
@@ -209,6 +224,71 @@ uint16 zclApp_event_loop(uint8 task_id, uint16 events) {
 
     // Discard unknown events
     return 0;
+}
+
+static uint8 zclApp_IsValidReportInterval(uint16 minutes) {
+    return minutes >= APP_REPORT_INTERVAL_MIN && minutes <= APP_REPORT_INTERVAL_MAX;
+}
+
+static void zclApp_StartReportTimer(void) {
+    LREP("Report interval %d min\r\n", zclApp_ReportIntervalMinutes);
+    osal_start_reload_timer(zclApp_TaskID, APP_REPORT_EVT, (uint32)zclApp_ReportIntervalMinutes * 60000UL);
+}
+
+static void zclApp_RestoreConfig(void) {
+    uint16 minutes = APP_REPORT_INTERVAL_DEFAULT;
+    // creates the item with the default value on first boot
+    if (osal_nv_item_init(NV_APP_REPORT_INTERVAL, sizeof(minutes), &minutes) == SUCCESS) {
+        osal_nv_read(NV_APP_REPORT_INTERVAL, 0, sizeof(minutes), &minutes);
+    }
+    zclApp_ReportIntervalMinutes = zclApp_IsValidReportInterval(minutes) ? minutes : APP_REPORT_INTERVAL_DEFAULT;
+}
+
+static void zclApp_SaveConfig(void) {
+    osal_nv_write(NV_APP_REPORT_INTERVAL, 0, sizeof(zclApp_ReportIntervalMinutes), &zclApp_ReportIntervalMinutes);
+    zclApp_StartReportTimer();
+}
+
+// Basic cluster "Reset to Factory Defaults" command
+static void zclApp_BasicResetCB(void) {
+    LREPMaster("BasicResetCB\r\n");
+    zclApp_ReportIntervalMinutes = APP_REPORT_INTERVAL_DEFAULT;
+    zclApp_SaveConfig();
+}
+
+/*
+ * Storage of attributes registered with a NULL data pointer. Only the
+ * reporting interval uses this; writes outside the allowed range are
+ * answered with INVALID_VALUE. The value is saved and the timer restarted
+ * shortly after the write, outside the ZCL message processing.
+ */
+static ZStatus_t zclApp_ReadWriteAttrCB(uint16 clusterId, uint16 attrId, uint8 oper, uint8 *pValue, uint16 *pLen) {
+    uint16 minutes;
+    if (clusterId != SOIL_HUMIDITY || attrId != ATTRID_APP_REPORT_INTERVAL) {
+        return ZCL_STATUS_UNSUPPORTED_ATTRIBUTE;
+    }
+    switch (oper) {
+    case ZCL_OPER_LEN:
+        *pLen = sizeof(uint16);
+        return ZSuccess;
+    case ZCL_OPER_READ:
+        pValue[0] = LO_UINT16(zclApp_ReportIntervalMinutes);
+        pValue[1] = HI_UINT16(zclApp_ReportIntervalMinutes);
+        if (pLen != NULL) {
+            *pLen = sizeof(uint16);
+        }
+        return ZSuccess;
+    case ZCL_OPER_WRITE:
+        minutes = BUILD_UINT16(pValue[0], pValue[1]);
+        if (!zclApp_IsValidReportInterval(minutes)) {
+            return ZCL_STATUS_INVALID_VALUE;
+        }
+        zclApp_ReportIntervalMinutes = minutes;
+        osal_start_timerEx(zclApp_TaskID, APP_SAVE_CONFIG_EVT, APP_SAVE_CONFIG_DELAY);
+        return ZSuccess;
+    default:
+        return ZFailure;
+    }
 }
 
 static void zclApp_ProcessIdentifyTimeChange(uint8 endpoint) {

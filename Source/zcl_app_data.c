@@ -166,6 +166,8 @@ CONST zclAttrRec_t zclApp_AttrsFirstEP[] = {
     {SOIL_HUMIDITY, {ATTRID_MS_RELATIVE_HUMIDITY_MEASURED_VALUE_RAW_ADC, ZCL_UINT16, RR, (void *)&zclApp_SoilHumiditySensor_MeasuredValueRawAdc}},
     {SOIL_HUMIDITY, {ATTRID_MS_RELATIVE_HUMIDITY_MEASURED_VALUE_BATTERY_RAW_ADC, ZCL_UINT16, RR, (void *)&zclBattery_RawAdc}},
 #endif
+    // reporting interval in minutes, stored by zclApp_ReadWriteAttrCB (NULL data pointer)
+    {SOIL_HUMIDITY, {ATTRID_APP_REPORT_INTERVAL, ZCL_UINT16, RW, NULL}},
     {SOIL_HUMIDITY, {ATTRID_CLUSTER_REVISION, ZCL_UINT16, R, (void *)&zclApp_clusterRevision_soilMoisture}}
 };
 
