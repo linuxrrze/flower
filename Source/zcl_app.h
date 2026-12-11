@@ -30,6 +30,9 @@ extern "C" {
 
 #define APP_REPORT_DELAY ((uint32) 1800000) //30 minutes
 
+// Delay between sensor reading phases, must stay below MIN_SLEEP_TIME (14ms) of hal_sleep.c
+#define APP_SENSORS_PHASE_DELAY 10
+
 
 /*********************************************************************
  * MACROS
@@ -110,7 +113,6 @@ extern void zclApp_Init(byte task_id);
  */
 extern UINT16 zclApp_event_loop(byte task_id, UINT16 events);
 
-void user_delay_ms(uint32_t period);
 
 #ifdef __cplusplus
 }

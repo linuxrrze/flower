@@ -35,7 +35,7 @@ Replacing alkaline batteries with Ni-MH batteries, for example, has a chance to 
 
 The device consumes 1.1μA in sleep mode and 26mA at the time of data transfer. During the tests, the device worked for 5 days with a measurement and transmission interval of 1 minute, which did not affect the AAA battery voltage in any way. Taking into account the fact that the device remains operational when the voltage drops to 1.8 volts and the measurement interval is increased to 30 minutes, the batteries will last for several years.
 
-For this sensor @anonymass wrote an open-source firmware and converter for zigbee2mqtt. The firmware contains compensation for the values ​​of the level of humidity and illumination associated with a drop in the supply voltage. This sensor is also supported in the SLS Gateway It looks like this
+For this sensor @anonymass wrote an open-source firmware. Zigbee2MQTT supports it out of the box (model `DIYRuZ_Flower`), no external converter is needed. The firmware contains compensation for the values ​​of the level of humidity and illumination associated with a drop in the supply voltage. This sensor is also supported in the SLS Gateway It looks like this
 ![](/images/DIYRuZ_Flower_14.png)
 
 ![](/images/DIYRuZ_Flower_15.png)  

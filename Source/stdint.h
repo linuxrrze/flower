@@ -25,13 +25,18 @@
     #endif
 
 
+    /*
+     * int is 16 bit on the 8051: unsigned and 32-bit constants need their
+     * suffixes, otherwise expressions like UINT16_C(2300) * 16 overflow a
+     * signed int (this broke bme280_cal_meas_delay).
+     */
     #define S8_C(x)  x
-    #define U8_C(x)  x
+    #define U8_C(x)  x##U
     #define S16_C(x) x
-    #define U16_C(x) x
-    #define S32_C(x) x
-    #define U32_C(x) x
-    #define S64_C(x) x
+    #define U16_C(x) x##U
+    #define S32_C(x) x##L
+    #define U32_C(x) x##UL
+    #define S64_C(x) x // 64-bit compensation is not used (BME280_32BIT_ENABLE)
     #define U64_C(x) x
 
 #endif

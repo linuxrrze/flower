@@ -7,7 +7,6 @@
 #include "ZDApp.h"
 #include "ZDNwkMgr.h"
 #include "ZDObject.h"
-#include "math.h"
 
 #include "nwk_util.h"
 #include "zcl.h"
@@ -89,12 +88,20 @@ byte zclApp_TaskID;
 static uint8 currentSensorsReadingPhase = 0;
 
 afAddrType_t inderect_DstAddr = {.addrMode = (afAddrMode_t)AddrNotPresent, .endPoint = 0, .addr.shortAddr = 0};
+// Upper bound for the BME280 measurement wait (forced mode, current oversampling needs ~46ms)
+#define BME280_MAX_MEAS_DELAY_US ((uint32)100000)
+
+static BME280_INTF_RET_TYPE zclApp_BME280_I2CRead(uint8_t reg_addr, uint8_t *reg_data, uint32_t len, void *intf_ptr);
+static BME280_INTF_RET_TYPE zclApp_BME280_I2CWrite(uint8_t reg_addr, const uint8_t *reg_data, uint32_t len, void *intf_ptr);
+static void zclApp_BME280_DelayUs(uint32_t period, void *intf_ptr);
+
+static uint8 bme_i2c_addr = BME280_I2C_ADDR_PRIM;
 struct bme280_data bme_results;
-struct bme280_dev bme_dev = {.dev_id = BME280_I2C_ADDR_PRIM,
-                             .intf = BME280_I2C_INTF,
-                             .read = I2C_ReadMultByte,
-                             .write = I2C_WriteMultByte,
-                             .delay_ms = user_delay_ms};
+struct bme280_dev bme_dev = {.intf = BME280_I2C_INTF,
+                             .intf_ptr = &bme_i2c_addr,
+                             .read = zclApp_BME280_I2CRead,
+                             .write = zclApp_BME280_I2CWrite,
+                             .delay_us = zclApp_BME280_DelayUs};
 /*********************************************************************
  * LOCAL FUNCTIONS
  */
@@ -127,7 +134,7 @@ void zclApp_Init(byte task_id) {
     IO_IMODE_PORT_PIN(SOIL_MOISTURE_PORT, SOIL_MOISTURE_PIN, IO_TRI); // tri state p0.4 (soil humidity pin)
     IO_IMODE_PORT_PIN(LUMOISITY_PORT, LUMOISITY_PIN, IO_TRI);         // tri state p0.7 (lumosity pin)
     IO_PUD_PORT(OCM_CLK_PORT, IO_PUP);
-    IO_PUD_PORT(OCM_DATA_PORT, IO_PUP)
+    IO_PUD_PORT(OCM_DATA_PORT, IO_PUP);
     IO_PUD_PORT(DS18B20_PORT, IO_PUP);
     POWER_OFF_SENSORS();
 
@@ -206,24 +213,28 @@ static void zclApp_HandleKeys(byte portAndAction, byte keyCode) {
         osal_start_timerEx(zclApp_TaskID, APP_REPORT_EVT, 200);
     }
 }
+/*
+ * Square wave for the capacitive soil sensor: Timer 3 channel 1 on P1_4,
+ * toggled on compare, counting up/down between 0 and T3CC0.
+ */
 static void zclApp_InitPWM(void) {
-    PERCFG &= ~(0x20); // Select Timer 3 Alternative 1 location
-    P2SEL |= 0x20;
-    P2DIR |= 0xC0;  // Give priority to Timer 1 channel2-3
-    P1SEL |= BV(4); // Set P1_4 to peripheral, Timer 1,channel 2
-    P1DIR |= BV(4);
+    PERCFG &= ~(0x20); // Timer 3 I/O location: alternative 1 (ch0 = P1_3, ch1 = P1_4)
+    P2SEL |= 0x20;     // PRI2P1: Timer 3 has priority over USART1 on port 1
+    P2DIR |= 0xC0;     // PRIP0 = 11: port 0 peripheral priority Timer 1 ch2-3 (unchanged from original firmware)
+    P1SEL |= BV(4);    // P1_4: peripheral function (Timer 3 channel 1)
+    P1DIR |= BV(4);    // P1_4: output
 
     T3CTL &= ~BV(4); // Stop timer 3 (if it was running)
     T3CTL |= BV(2);  // Clear timer 3
     T3CTL &= ~0x08;  // Disable Timer 3 overflow interrupts
     T3CTL |= 0x03;   // Timer 3 mode = 3 - Up/Down
 
-    T3CCTL1 &= ~0x40; // Disable channel 0 interrupts
-    T3CCTL1 |= BV(2); // Ch0 mode = compare
-    T3CCTL1 |= BV(4); // Ch0 output compare mode = toggle on compare
+    T3CCTL1 &= ~0x40; // Disable channel 1 interrupts
+    T3CCTL1 |= BV(2); // Ch1 mode = compare
+    T3CCTL1 |= BV(4); // Ch1 output compare mode = toggle on compare
 
-    T3CTL &= ~(BV(7) | BV(6) | BV(5)); // Clear Prescaler divider value
-    T3CC0 = 4;                         // Set ticks
+    T3CTL &= ~(BV(7) | BV(6) | BV(5)); // Prescaler divider = 1 (tick frequency 32MHz)
+    T3CC0 = 4;                         // Up/down period: counts 0..4..0
 }
 
 static void zclApp_ReadSensors(void) {
@@ -231,16 +242,22 @@ static void zclApp_ReadSensors(void) {
     /**
      * FYI: split reading sensors into phases, so single call wouldn't block processor
      * for extensive ammount of time
+     *
+     * Sensors are powered from the LED4 pin, which HAL turns off when the device
+     * enters power mode 2. APP_SENSORS_PHASE_DELAY must therefore stay below the
+     * minimum sleep time of hal_sleep.c (MIN_SLEEP_TIME, 14ms), otherwise the
+     * sensors lose power between phases.
      * */
     HalLedSet(HAL_LED_1, HAL_LED_MODE_BLINK);
     switch (currentSensorsReadingPhase++) {
     case 0:
         POWER_ON_SENSORS();
-        zclApp_ReadLumosity();
+        // give the sensor supply and the soil/light RC networks a phase to settle
         break;
 
     case 1:
         zclBattery_Report();
+        zclApp_ReadLumosity();
         zclApp_ReadSoilHumidity();
         break;
     case 2:
@@ -256,7 +273,7 @@ static void zclApp_ReadSensors(void) {
         break;
     }
     if (currentSensorsReadingPhase != 0) {
-        osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, 10);
+        osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, APP_SENSORS_PHASE_DELAY);
     }
 }
 
@@ -275,7 +292,7 @@ static void zclApp_ReadSoilHumidity(void) {
 
 static void zclApp_ReadDS18B20(void) {
     int16 temp = readTemperature();
-    if (temp != 1) {
+    if (temp != DS18B20_INVALID_TEMPERATURE) {
         zclApp_DS18B20_MeasuredValue = temp;
         LREP("ReadDS18B20 t=%d\r\n", zclApp_DS18B20_MeasuredValue);
         bdb_RepChangedAttrValue(zclApp_SecondEP.EndPoint, TEMP, ATTRID_MS_TEMPERATURE_MEASURED_VALUE);
@@ -284,6 +301,12 @@ static void zclApp_ReadDS18B20(void) {
     }
 }
 
+/*
+ * NOTE: MeasuredValue carries the raw ADC reading, not the ZCL encoding
+ * 10000 * log10(lux) + 1. Zigbee2MQTT's DIYRuZ_Flower definition expects the raw
+ * value; standard clients (e.g. ZHA) will show it as a wrong lux value. Converting
+ * needs a calibration of the photoresistor, which this firmware does not have.
+ */
 static void zclApp_ReadLumosity(void) {
     zclApp_IlluminanceSensor_MeasuredValueRawAdc = adcReadSampled(LUMOISITY_PIN, HAL_ADC_RESOLUTION_14, HAL_ADC_REF_AVDD, 5);
     zclApp_IlluminanceSensor_MeasuredValue = zclApp_IlluminanceSensor_MeasuredValueRawAdc;
@@ -304,29 +327,54 @@ static void _delay_us(uint16 microSecs) {
     }
 }
 
-void user_delay_ms(uint32_t period) { _delay_us(1000 * period); }
+static void zclApp_BME280_DelayUs(uint32_t period, void *intf_ptr) {
+    (void)intf_ptr;
+    while (period > 0xFFFF) {
+        _delay_us(0xFFFF);
+        period -= 0xFFFF;
+    }
+    _delay_us((uint16)period);
+}
 
+static BME280_INTF_RET_TYPE zclApp_BME280_I2CRead(uint8_t reg_addr, uint8_t *reg_data, uint32_t len, void *intf_ptr) {
+    return I2C_ReadMultByte(*(uint8 *)intf_ptr, reg_addr, reg_data, (uint16)len);
+}
+
+static BME280_INTF_RET_TYPE zclApp_BME280_I2CWrite(uint8_t reg_addr, const uint8_t *reg_data, uint32_t len, void *intf_ptr) {
+    return I2C_WriteMultByte(*(uint8 *)intf_ptr, reg_addr, (uint8 *)reg_data, (uint16)len);
+}
+
+/*
+ * The sensor is power-cycled for every reading, so it is used in forced mode:
+ * one measurement, then it goes back to sleep by itself. The IIR filter would
+ * only see a single sample after power-up, so it is off.
+ */
 static void zclApp_InitBME280(struct bme280_dev *dev) {
+    struct bme280_settings settings;
+    uint32_t req_delay = 0;
     int8_t rslt = bme280_init(dev);
     if (rslt == BME280_OK) {
-        uint8_t settings_sel;
-        dev->settings.osr_h = BME280_OVERSAMPLING_1X;
-        dev->settings.osr_p = BME280_OVERSAMPLING_16X;
-        dev->settings.osr_t = BME280_OVERSAMPLING_2X;
-        dev->settings.filter = BME280_FILTER_COEFF_16;
-        dev->settings.standby_time = BME280_STANDBY_TIME_62_5_MS;
-
-        settings_sel = BME280_OSR_PRESS_SEL;
-        settings_sel |= BME280_OSR_TEMP_SEL;
-        settings_sel |= BME280_OSR_HUM_SEL;
-        settings_sel |= BME280_STANDBY_SEL;
-        settings_sel |= BME280_FILTER_SEL;
-        rslt = bme280_set_sensor_settings(settings_sel, dev);
-        rslt = bme280_set_sensor_mode(BME280_NORMAL_MODE, dev);
-
-        uint32_t req_delay = bme280_cal_meas_delay(&dev->settings);
-        dev->delay_ms(req_delay);
-
+        rslt = bme280_get_sensor_settings(&settings, dev);
+    }
+    if (rslt == BME280_OK) {
+        settings.osr_h = BME280_OVERSAMPLING_1X;
+        settings.osr_p = BME280_OVERSAMPLING_16X;
+        settings.osr_t = BME280_OVERSAMPLING_2X;
+        settings.filter = BME280_FILTER_COEFF_OFF;
+        rslt = bme280_set_sensor_settings(BME280_SEL_OSR_PRESS | BME280_SEL_OSR_TEMP | BME280_SEL_OSR_HUM | BME280_SEL_FILTER,
+                                          &settings, dev);
+    }
+    if (rslt == BME280_OK) {
+        rslt = bme280_set_sensor_mode(BME280_POWERMODE_FORCED, dev);
+    }
+    if (rslt == BME280_OK) {
+        rslt = bme280_cal_meas_delay(&req_delay, &settings);
+    }
+    if (rslt == BME280_OK) {
+        if (req_delay > BME280_MAX_MEAS_DELAY_US) {
+            req_delay = BME280_MAX_MEAS_DELAY_US;
+        }
+        dev->delay_us(req_delay, dev->intf_ptr);
         zclApp_ReadBME280(dev);
     } else {
         LREP("ReadBME280 init error %d\r\n", rslt);
@@ -336,7 +384,8 @@ static void zclApp_ReadBME280(struct bme280_dev *dev) {
     int8_t rslt = bme280_get_sensor_data(BME280_ALL, &bme_results, dev);
     if (rslt == BME280_OK) {
         zclApp_Temperature_Sensor_MeasuredValue = (int16)bme_results.temperature;
-        zclApp_PressureSensor_ScaledValue = (int16)(pow(10.0, (double)zclApp_PressureSensor_Scale) * (double)bme_results.pressure);
+        // ScaledValue = 10^Scale * Pa, Scale is fixed at -1
+        zclApp_PressureSensor_ScaledValue = (int16)(bme_results.pressure / 10);
         zclApp_PressureSensor_MeasuredValue = bme_results.pressure / 100;
         LREP("ReadBME280 t=%ld, p=%ld h=%ld\r\n", bme_results.temperature, bme_results.pressure, bme_results.humidity);
         zclApp_HumiditySensor_MeasuredValue = (uint16)(bme_results.humidity * 100 / 1024);
@@ -347,7 +396,7 @@ static void zclApp_ReadBME280(struct bme280_dev *dev) {
         LREP("ReadBME280 read error %d\r\n", rslt);
     }
 }
-static void zclApp_Report(void) { osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, 10); }
+static void zclApp_Report(void) { osal_start_timerEx(zclApp_TaskID, APP_READ_SENSORS_EVT, APP_SENSORS_PHASE_DELAY); }
 
 /****************************************************************************
 ****************************************************************************/

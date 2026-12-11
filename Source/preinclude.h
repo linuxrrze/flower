@@ -40,6 +40,10 @@
 
 #define BDB_MAX_CLUSTERENDPOINTS_REPORTING 10
 
+// Battery percentage curve. The default (zstack-lib) is the CR2032 discharge curve.
+// For 2xAAA alkaline cells use the linear 2.0V..3.3V mapping instead:
+// #define ZCL_BATTERY_REPORT_REPORT_CONVERTER(millivolts) getBatteryRemainingPercentageZCL(millivolts)
+
 #define BME280_32BIT_ENABLE
 //TODO: refactor ds18b20 driver
 #define DS18B20_PORT 1
