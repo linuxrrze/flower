@@ -1,6 +1,6 @@
 [submodule "BME280_driver"]
 	path = BME280_driver
-	url = git@github.com:BoschSensortec/BME280_driver.git
+	url = https://github.com/BoschSensortec/BME280_driver.git
 	ignore = dirty
 [submodule "zstack-lib"]
 	path = zstack-lib
