@@ -4,4 +4,4 @@
 	ignore = dirty
 [submodule "zstack-lib"]
 	path = zstack-lib
-	url = git@github.com:diyruz/zstack-lib.git
+	url = https://github.com/linuxrrze/zstack-lib.git
