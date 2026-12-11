@@ -7,6 +7,9 @@
 #include "ZDApp.h"
 #include "ZDNwkMgr.h"
 #include "ZDObject.h"
+#if !APP_ILLUMINANCE_RAW_ADC
+#include "math.h"
+#endif
 
 #include "nwk_util.h"
 #include "zcl.h"
@@ -74,7 +77,6 @@
  * GLOBAL VARIABLES
  */
 
-extern bool requestNewTrustCenterLinkKey;
 byte zclApp_TaskID;
 
 /*********************************************************************
@@ -115,6 +117,10 @@ static void zclApp_ReadDS18B20(void);
 static void zclApp_ReadLumosity(void);
 static void zclApp_ReadSoilHumidity(void);
 static void zclApp_InitPWM(void);
+static void zclApp_ProcessIdentifyTimeChange(uint8 endpoint);
+#if !APP_ILLUMINANCE_RAW_ADC
+static uint16 zclApp_IlluminanceToZcl(uint16 rawAdc, uint16 supplyMillivolts);
+#endif
 
 /*********************************************************************
  * ZCL General Profile Callback table
@@ -140,9 +146,8 @@ void zclApp_Init(byte task_id) {
 
     HalI2CInit();
     zclApp_InitPWM();
-    // this is important to allow connects throught routers
-    // to make this work, coordinator should be compiled with this flag #define TP2_LEGACY_ZC
-    requestNewTrustCenterLinkKey = FALSE;
+    // The trust center link key exchange (Zigbee 3.0) is configured in zstack-lib/commissioning.c,
+    // see APP_TCLK_EXCHANGE in preinclude.h
 
     zclApp_TaskID = task_id;
 
@@ -154,6 +159,8 @@ void zclApp_Init(byte task_id) {
     bdb_RegisterSimpleDescriptor(&zclApp_SecondEP);
 
     zcl_registerForMsg(zclApp_TaskID);
+    // the stack counts IdentifyTime down and calls back on every change
+    bdb_RegisterIdentifyTimeChangeCB(zclApp_ProcessIdentifyTimeChange);
 
     // Register for all key events - This app will handle all key events
     RegisterForKeys(zclApp_TaskID);
@@ -202,6 +209,16 @@ uint16 zclApp_event_loop(uint8 task_id, uint16 events) {
 
     // Discard unknown events
     return 0;
+}
+
+static void zclApp_ProcessIdentifyTimeChange(uint8 endpoint) {
+    uint16 identifyTime = (endpoint == zclApp_SecondEP.EndPoint) ? zclApp_IdentifyTimeSecondEP : zclApp_IdentifyTimeFirstEP;
+    LREP("Identify endpoint=%d time=%d\r\n", endpoint, identifyTime);
+    if (identifyTime > 0) {
+        HalLedBlink(HAL_LED_1, 0, 50, 500); // 0 blinks = until stopped
+    } else {
+        HalLedSet(HAL_LED_1, HAL_LED_MODE_OFF);
+    }
 }
 
 static void zclApp_HandleKeys(byte portAndAction, byte keyCode) {
@@ -301,15 +318,48 @@ static void zclApp_ReadDS18B20(void) {
     }
 }
 
+#if !APP_ILLUMINANCE_RAW_ADC
+// Positive full scale of a 14-bit single-ended reading from HalAdcRead
+#define ADC_14BIT_FULL_SCALE 8191.0
+
 /*
- * NOTE: MeasuredValue carries the raw ADC reading, not the ZCL encoding
- * 10000 * log10(lux) + 1. Zigbee2MQTT's DIYRuZ_Flower definition expects the raw
- * value; standard clients (e.g. ZHA) will show it as a wrong lux value. Converting
- * needs a calibration of the photoresistor, which this firmware does not have.
+ * ZCL illuminance encoding: MeasuredValue = 10000 * log10(lux) + 1,
+ * 0 = too low to be measured, 0xFFFF = invalid (so at most 0xFFFE).
+ * Lux are estimated from the voltage across the phototransistor load resistor,
+ * see ILLUMINANCE_LUX_PER_MV in preinclude.h. The ADC reference is AVDD, so the
+ * reading is relative to the supply voltage.
  */
+static uint16 zclApp_IlluminanceToZcl(uint16 rawAdc, uint16 supplyMillivolts) {
+    double ratio = (double)rawAdc / ADC_14BIT_FULL_SCALE;
+    double lux, value;
+    if (ratio > 1.0) {
+        ratio = 1.0;
+    }
+#if ILLUMINANCE_ADC_INVERTED
+    ratio = 1.0 - ratio;
+#endif
+    lux = ratio * (double)supplyMillivolts * ILLUMINANCE_LUX_PER_MV;
+    if (lux < 1.0) {
+        return 0;
+    }
+    value = 10000.0 * log10(lux) + 1.0;
+    if (value > 65534.0) {
+        value = 65534.0;
+    }
+    return (uint16)(value + 0.5);
+}
+#endif
+
 static void zclApp_ReadLumosity(void) {
     zclApp_IlluminanceSensor_MeasuredValueRawAdc = adcReadSampled(LUMOISITY_PIN, HAL_ADC_RESOLUTION_14, HAL_ADC_REF_AVDD, 5);
+#if APP_ILLUMINANCE_RAW_ADC
+    // legacy: raw ADC reading instead of the ZCL encoding
     zclApp_IlluminanceSensor_MeasuredValue = zclApp_IlluminanceSensor_MeasuredValueRawAdc;
+#else
+    // zclBattery_Voltage (0.1 V) is the supply voltage, measured just before in the same phase
+    zclApp_IlluminanceSensor_MeasuredValue =
+        zclApp_IlluminanceToZcl(zclApp_IlluminanceSensor_MeasuredValueRawAdc, (uint16)zclBattery_Voltage * 100);
+#endif
     bdb_RepChangedAttrValue(zclApp_FirstEP.EndPoint, ILLUMINANCE, ATTRID_MS_ILLUMINANCE_MEASURED_VALUE);
     LREP("IlluminanceSensor_MeasuredValue value=%d\r\n", zclApp_IlluminanceSensor_MeasuredValue);
 }

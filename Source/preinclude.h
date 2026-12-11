@@ -3,7 +3,55 @@
 #define NV_RESTORE
 
 
+/*
+ * Zigbee 3.0 options
+ *
+ * APP_TCLK_EXCHANGE: request a unique trust center link key after joining, as
+ * Zigbee 3.0 requires. Works with current coordinators (Z-Stack 3.x on CC2652/CC1352,
+ * EmberZNet). Set to FALSE for coordinators that do not answer the request (e.g.
+ * CC2531 with Z-Stack Home 1.2 firmware): the device would otherwise leave the
+ * network again after joining.
+ */
+#ifndef APP_TCLK_EXCHANGE
+#define APP_TCLK_EXCHANGE TRUE
+#endif
+#if !APP_TCLK_EXCHANGE
 #define TP2_LEGACY_ZC
+#endif
+
+/*
+ * APP_LEGACY_CUSTOM_ATTRIBUTES: also expose the raw ADC values as attributes 0x0200/0x0201
+ * in the power configuration and soil moisture clusters. They have no manufacturer code,
+ * which Zigbee 3.0 requires for non-standard attributes; current Zigbee2MQTT does not use them.
+ */
+#ifndef APP_LEGACY_CUSTOM_ATTRIBUTES
+#define APP_LEGACY_CUSTOM_ATTRIBUTES FALSE
+#endif
+
+/*
+ * Illuminance: MeasuredValue uses the ZCL encoding 10000 * log10(lux) + 1, which
+ * Zigbee2MQTT (m.illuminance) and ZHA decode. Set APP_ILLUMINANCE_RAW_ADC to TRUE to
+ * send the raw ADC reading instead, like firmware 2.1.0 and older did.
+ *
+ * Lux are estimated from the voltage across the phototransistor load resistor (R3*):
+ *   lux = U_R3[mV] * ILLUMINANCE_LUX_PER_MV
+ * ILLUMINANCE_LUX_PER_MV = 1 / (R3[kOhm] * S[uA/lux]). The default assumes R3 = 10 kOhm
+ * and a typical ambient light phototransistor with S = 0.5 uA/lux (0.2 lux/mV). The
+ * sensitivity of the phototransistor on your board may differ: calibrate with a lux
+ * meter, ILLUMINANCE_LUX_PER_MV = lux_meter / reported_lux * 0.2.
+ * Set ILLUMINANCE_ADC_INVERTED to TRUE if the ADC value falls when the light increases
+ * (phototransistor on the low side of the divider).
+ */
+#ifndef APP_ILLUMINANCE_RAW_ADC
+#define APP_ILLUMINANCE_RAW_ADC FALSE
+#endif
+#ifndef ILLUMINANCE_LUX_PER_MV
+#define ILLUMINANCE_LUX_PER_MV 0.2
+#endif
+#ifndef ILLUMINANCE_ADC_INVERTED
+#define ILLUMINANCE_ADC_INVERTED FALSE
+#endif
+
 //patch sdk
 // #define ZDSECMGR_TC_ATTEMPT_DEFAULT_KEY TRUE
 
@@ -11,6 +59,7 @@
 #define MULTICAST_ENABLED FALSE
 
 #define ZCL_READ
+#define ZCL_WRITE // IdentifyTime is writable
 #define ZCL_BASIC
 #define ZCL_IDENTIFY
 #define ZCL_REPORTING_DEVICE

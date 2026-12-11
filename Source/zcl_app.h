@@ -75,6 +75,8 @@ extern SimpleDescriptionFormat_t zclApp_SecondEP;
 extern uint8 zclApp_BatteryVoltage;
 extern uint8 zclApp_BatteryPercentageRemainig;
 extern uint16 zclApp_BatteryVoltageRawAdc;
+extern uint16 zclApp_IdentifyTimeFirstEP;
+extern uint16 zclApp_IdentifyTimeSecondEP;
 extern int16 zclApp_Temperature_Sensor_MeasuredValue;
 extern int16 zclApp_PressureSensor_MeasuredValue;
 extern int16 zclApp_PressureSensor_ScaledValue;

@@ -116,3 +116,17 @@ Please, ensure the following:
 [Original v1 post by Jager](https://modkam.ru/?p=1671)
 
 [Original v2 post by Jager](https://modkam.ru/?p=1700)
+
+## Zigbee 3.0 and build options
+
+The firmware behaves as a Zigbee 3.0 end device: it requests a unique trust center link key after joining, has Identify and Basic clusters on both endpoints, and reports ClusterRevision and Min/MaxMeasuredValue on every cluster. Options in `Source/preinclude.h`:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `APP_TCLK_EXCHANGE` | `TRUE` | Zigbee 3.0 link key exchange. Set to `FALSE` for coordinators that do not support it (e.g. CC2531 with Z-Stack Home 1.2 firmware), otherwise the sensor leaves the network right after joining. |
+| `APP_ILLUMINANCE_RAW_ADC` | `FALSE` | `FALSE`: illuminance in the standard ZCL encoding (lux). `TRUE`: raw ADC value, as in firmware 2.1.0 and older. |
+| `ILLUMINANCE_LUX_PER_MV` | `0.2` | Lux per mV across the light sensor load resistor R3, `1 / (R3[kOhm] * sensitivity[uA/lux])`. Calibrate with a lux meter. With R3 = 10 kOhm the reading saturates at about 600 lux; a smaller R3 extends the range (scale this factor accordingly). |
+| `ILLUMINANCE_ADC_INVERTED` | `FALSE` | Set if the ADC value falls with more light. |
+| `APP_LEGACY_CUSTOM_ATTRIBUTES` | `FALSE` | Also expose the raw ADC attributes 0x0200/0x0201 (not used by Zigbee2MQTT). |
+
+Already paired sensors keep working after the update; re-pair them to switch to the Zigbee 3.0 link key.
