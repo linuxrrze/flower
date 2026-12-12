@@ -8,7 +8,7 @@ tools/build-with-wine.sh setup /path/to/EW8051-installer.exe /path/to/Z-Stack-3.
 tools/build-with-wine.sh build [branch] [configuration]   # defaults: master, DIYRuZ_Flower
 ```
 
-Both installers need accounts (IAR licence or evaluation licence, TI Z-Stack download). The result is `firmwares/<configuration>.hex` in the build clone; the script prints its path.
+Both installers need accounts (IAR licence or evaluation licence, TI Z-Stack download). The result is `firmwares/<configuration>-<version>.hex` in the build clone (e.g. `DIYRuZ_Flower-3.0.0.hex`); the script prints its path.
 Step-by-step guide with downloads, licence activation, settings, flashing and troubleshooting: [docs/building-with-wine.md](docs/building-with-wine.md).
 
 ## Version 1

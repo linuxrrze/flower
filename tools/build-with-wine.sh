@@ -136,6 +136,22 @@ setup() {
     echo "== Setup done. Next: $0 build"
 }
 
+# Version for the firmware file name: APP_VERSION_STRING from Source/version.h.
+# Builds of anything but the release tag of that version get "-dev-g<commit>",
+# so a test build cannot be mistaken for the release file.
+firmware_version() {
+    local v commit
+    commit=$(git -C "$FLOWER_DIR" rev-parse --short HEAD)
+    v=$(sed -n 's/^#define APP_VERSION_STRING "\([^"]*\)".*/\1/p' "$FLOWER_DIR/Source/version.h" 2>/dev/null | tr -d '\r')
+    if [ -z "$v" ]; then
+        echo "g$commit" # older versions without a version string
+    elif [ "$(git -C "$FLOWER_DIR" describe --tags --exact-match 2>/dev/null)" = "$v" ]; then
+        echo "$v"
+    else
+        echo "$v-dev-g$commit"
+    fi
+}
+
 build() {
     local branch="${1:-master}" config="${2:-DIYRuZ_Flower}"
     local iarbuild
@@ -156,7 +172,7 @@ build() {
             git -C "$FLOWER_DIR" reset -q --hard
             git -C "$FLOWER_DIR" submodule foreach -q --recursive git reset -q --hard
         fi
-        git -C "$FLOWER_DIR" fetch origin
+        git -C "$FLOWER_DIR" fetch --tags origin
         git -C "$FLOWER_DIR" checkout "$branch"
         git -C "$FLOWER_DIR" pull --ff-only origin "$branch"
         git -C "$FLOWER_DIR" submodule update --init --recursive
@@ -175,8 +191,11 @@ build() {
 
     local hex="$FLOWER_DIR/firmwares/$config.hex"
     if [ "$rc" -eq 0 ] && [ -f "$hex" ]; then
-        echo "== OK: $hex"
-        echo "   Flash with a CC Debugger, e.g. on Linux: cc-tool -e -w \"$hex\""
+        local versioned
+        versioned="$FLOWER_DIR/firmwares/$config-$(firmware_version).hex"
+        cp "$hex" "$versioned"
+        echo "== OK: $versioned"
+        echo "   Flash with a CC Debugger, e.g. on Linux: cc-tool -e -w \"$versioned\""
     else
         echo "== Build failed (exit code $rc). Errors:"
         grep -E -i 'Error\[|Fatal error|Error while|Could not|ERROR,|undefined external|License' "$log" | head -30 || true

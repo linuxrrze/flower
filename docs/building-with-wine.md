@@ -71,10 +71,18 @@ What happens:
 On success it prints the path of the firmware:
 
 ```
-== OK: /home/<you>/.wine-iar/drive_c/Texas Instruments/Z-Stack 3.0.2/Projects/zstack/HomeAutomation/flower/firmwares/DIYRuZ_Flower.hex
+== OK: /home/<you>/.wine-iar/drive_c/Texas Instruments/Z-Stack 3.0.2/Projects/zstack/HomeAutomation/flower/firmwares/DIYRuZ_Flower-3.0.0.hex
 ```
 
-Each build overwrites the `.hex` of the same configuration; copy it somewhere if you want to keep it.
+The file name contains the firmware version (`APP_VERSION_STRING` in `Source/version.h`):
+
+| Built commit | File name |
+|---|---|
+| the release tag of that version (e.g. tag `3.0.0`) | `DIYRuZ_Flower-3.0.0.hex` |
+| any other commit | `DIYRuZ_Flower-3.0.0-dev-g<commit>.hex`, so a test build cannot be mistaken for the release |
+| an old version without `APP_VERSION_STRING` | `DIYRuZ_Flower-g<commit>.hex` |
+
+IAR's own output `firmwares/DIYRuZ_Flower.hex` is overwritten by every build; the versioned copies stay.
 
 Configurations in `CC2530DB/GenericApp.ewp`: `DIYRuZ_Flower` (the sensor) and `CHDTECH_DEV`.
 
@@ -94,7 +102,7 @@ Set these as environment variables in front of the command, e.g. `REPO_URL=https
 With a CC Debugger (or a CC2531 stick or Arduino set up as a flasher) on the sensor's programming pins:
 
 ```
-cc-tool -e -w DIYRuZ_Flower.hex
+cc-tool -e -w DIYRuZ_Flower-3.0.0.hex
 ```
 
 `-e` erases the chip first. On Windows, TI's SmartRF Flash Programmer does the same. After flashing a firmware
