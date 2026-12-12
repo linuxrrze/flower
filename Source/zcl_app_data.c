@@ -96,13 +96,18 @@ const uint16 zclApp_Illuminance_Unknown = 0xFFFF;   // range depends on R3 and t
 // Basic Cluster
 const uint8 zclApp_HWRevision = APP_HWVERSION;
 const uint8 zclApp_ZCLVersion = APP_ZCLVERSION;
-const uint8 zclApp_ApplicationVersion = 3;
+const uint8 zclApp_ApplicationVersion = 4; // 1.x: 2, 2.x: 3, 3.x: 4
 const uint8 zclApp_StackVersion = 4;
 
 //{lenght, 'd', 'a', 't', 'a'}
 const uint8 zclApp_ManufacturerName[] = {9, 'm', 'o', 'd', 'k', 'a', 'm', '.', 'r', 'u'};
 const uint8 zclApp_ModelId[] = {13, 'D', 'I', 'Y', 'R', 'u', 'Z', '_', 'F', 'l', 'o', 'w', 'e', 'r'};
 const uint8 zclApp_PowerSource = POWER_SOURCE_BATTERY;
+// ZCL character string (length byte + characters, no terminator) built from APP_VERSION_STRING
+const struct {
+    uint8 len;
+    char str[sizeof(APP_VERSION_STRING) - 1];
+} zclApp_SwBuildId = {sizeof(APP_VERSION_STRING) - 1, APP_VERSION_STRING};
 
 /*********************************************************************
  * ATTRIBUTE DEFINITIONS - Uses REAL cluster IDs
@@ -117,7 +122,7 @@ CONST zclAttrRec_t zclApp_AttrsFirstEP[] = {
     {BASIC, {ATTRID_BASIC_MODEL_ID, ZCL_DATATYPE_CHAR_STR, R, (void *)zclApp_ModelId}},
     {BASIC, {ATTRID_BASIC_DATE_CODE, ZCL_DATATYPE_CHAR_STR, R, (void *)zclApp_DateCode}},
     {BASIC, {ATTRID_BASIC_POWER_SOURCE, ZCL_DATATYPE_ENUM8, R, (void *)&zclApp_PowerSource}},
-    {BASIC, {ATTRID_BASIC_SW_BUILD_ID, ZCL_DATATYPE_CHAR_STR, R, (void *)zclApp_DateCode}},
+    {BASIC, {ATTRID_BASIC_SW_BUILD_ID, ZCL_DATATYPE_CHAR_STR, R, (void *)&zclApp_SwBuildId}},
     {BASIC, {ATTRID_CLUSTER_REVISION, ZCL_UINT16, R, (void *)&zclApp_clusterRevision_basic}},
 
     {IDENTIFY, {ATTRID_IDENTIFY_TIME, ZCL_UINT16, RW, (void *)&zclApp_IdentifyTimeFirstEP}},

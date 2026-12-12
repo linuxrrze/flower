@@ -150,3 +150,7 @@ Zigbee2MQTT's built-in definition does not know this setting. To get it as `repo
 ## Potential improvements
 
 Ideas for data that does not reach Zigbee2MQTT yet (battery voltage entity, Identify button, sensor error reporting, soil calibration, chip temperature), with the firmware and Zigbee2MQTT changes each one needs: [docs/potential-improvements.md](docs/potential-improvements.md).
+
+## Changelog
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
