@@ -3,7 +3,7 @@
 #
 # Usage:
 #   ./build-with-wine.sh setup  /path/to/EW8051-installer.exe /path/to/Z-Stack_3.0.2-installer.exe
-#   ./build-with-wine.sh build  [branch] [configuration]     (defaults: report-interval, DIYRuZ_Flower)
+#   ./build-with-wine.sh build  [branch] [configuration]     (defaults: master, DIYRuZ_Flower)
 #
 # Needs: wine (>= 8), git. The IAR installer, an IAR evaluation/licence and the
 # TI Z-Stack 3.0.2 installer have to be downloaded beforehand (both need accounts).
@@ -137,7 +137,7 @@ setup() {
 }
 
 build() {
-    local branch="${1:-report-interval}" config="${2:-DIYRuZ_Flower}"
+    local branch="${1:-master}" config="${2:-DIYRuZ_Flower}"
     local iarbuild
     iarbuild=$(find_iarbuild)
     [ -n "$iarbuild" ] || die "IarBuild.exe not found, run '$0 setup' first"

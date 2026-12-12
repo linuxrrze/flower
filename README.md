@@ -5,10 +5,11 @@ On Linux, `tools/build-with-wine.sh` installs IAR EW8051 and TI Z-Stack 3.0.2 in
 
 ```
 tools/build-with-wine.sh setup /path/to/EW8051-installer.exe /path/to/Z-Stack-3.0.2-installer.exe
-tools/build-with-wine.sh build [branch] [configuration]   # defaults: report-interval, DIYRuZ_Flower
+tools/build-with-wine.sh build [branch] [configuration]   # defaults: master, DIYRuZ_Flower
 ```
 
 Both installers need accounts (IAR licence or evaluation licence, TI Z-Stack download). The result is `firmwares/<configuration>.hex` in the build clone; the script prints its path.
+Step-by-step guide with downloads, licence activation, settings, flashing and troubleshooting: [docs/building-with-wine.md](docs/building-with-wine.md).
 
 ## Version 1
 ![](/images/DIYRuZ_Flower_10.png)
