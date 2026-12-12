@@ -1,6 +1,15 @@
 ### How to compile
 Follow this article https://zigdevwiki.github.io/Begin/IAR_install/
 
+On Linux, `tools/build-with-wine.sh` installs IAR EW8051 and TI Z-Stack 3.0.2 into a separate Wine prefix and builds the firmware from the command line (tested with EW8051 10.40.1):
+
+```
+tools/build-with-wine.sh setup /path/to/EW8051-installer.exe /path/to/Z-Stack-3.0.2-installer.exe
+tools/build-with-wine.sh build [branch] [configuration]   # defaults: report-interval, DIYRuZ_Flower
+```
+
+Both installers need accounts (IAR licence or evaluation licence, TI Z-Stack download). The result is `firmwares/<configuration>.hex` in the build clone; the script prints its path.
+
 ## Version 1
 ![](/images/DIYRuZ_Flower_10.png)
 A lot of time has passed since the appearance of Mi Flora, but Jager never dared to purchase it. First of all, the fact that it was Bluetooth stopped, and this automatically created problems on a scale at home and the second reason was the cost, taking into account the fact that Jager needed 20-30 pieces. The decision, do it by myself. Taking into account the development of his home Zigbee network, the proven E18-MS1-PCB module was taken as a basis. The measurement of soil moisture is carried out using a capacitive method, the sensor electrodes are isolated from the soil and therefore do not corrode. The circuit for measuring soil moisture is typical for this kind of device and, in principle, repeats the Chinese sensor, with the only difference that Jager increased the frequency of the generator to 2 MHz.
