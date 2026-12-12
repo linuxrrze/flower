@@ -793,7 +793,8 @@
                 </option>
                 <option>
                     <name>XDefines</name>
-                    <state></state>
+                    <state>?B=0xF0</state>
+                    <state>?IE=0xA8</state>
                 </option>
                 <option>
                     <name>AlwaysOutput</name>
@@ -1934,7 +1935,8 @@
                 </option>
                 <option>
                     <name>XDefines</name>
-                    <state></state>
+                    <state>?B=0xF0</state>
+                    <state>?IE=0xA8</state>
                 </option>
                 <option>
                     <name>AlwaysOutput</name>
